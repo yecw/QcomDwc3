@@ -4,7 +4,9 @@ USB device and host mode for Qualcomm DWC3 controllers behind Apple's own stacks
 
 `QcomDwc3Xdci` derives from the system's `AppleUSBXDCI` and `QcomDwc3Xhci` from `AppleUSBXHCI`. Each supplies what an Apple SoC subclass supplies: the register window, the interrupt, power and the PHYs. `IOUSBDeviceFamily`, `AppleUSBDeviceMux`, `IOUSBHostFamily`, configd's `USBDeviceConfiguration` plug-in and `lockdownd` run unchanged.
 
-Sources match [UniXNU/QcomDwc3](https://github.com/UniXNU/QcomDwc3) at `7a21e1b48442ff8db3d055eef04764955649837f`. The kebab 16K trees keep USB as the CDC-ACM console in the XNU `kebab_usb` patches (`kebab-ios16-gpu` `orig-display-migration` at `ac19788000534d6ae8686fbc83a27172eaa452cb`). This repository carries the catalog `QcomDwc3` driver for later board-link updates.
+Sources match [UniXNU/QcomDwc3](https://github.com/UniXNU/QcomDwc3) at the kebab catalog pin `e4efe95c903a737e0f5955e5b50a8fb4d2a7d718`. The kebab 16K trees keep USB as the CDC-ACM console in the XNU `kebab_usb` patches (`kebab-ios16-gpu` `orig-display-migration` at `ac19788000534d6ae8686fbc83a27172eaa452cb`). This repository carries the catalog `QcomDwc3` driver for later board-link updates.
+
+Official `main` of UniXNU/QcomDwc3 is later (`7a21e1b48442ff8db3d055eef04764955649837f`) and adds host-mode enumeration, USB host-attachment guards, and `tests/usb_host_guard_host.cpp`. Those later files were not mixed into this 16K snapshot.
 
 ## Hardware
 
@@ -14,23 +16,15 @@ SM8550 with a PM8550B eUSB2 repeater, a QMP USB3/DP PHY and a PS5169 retimer. Se
 
 UCSI reports the cable partner: a host selects device mode and a peripheral selects host mode. Until UCSI answers, the charger's online value stands in for a host. One role runs at a time, with a core soft reset between roles.
 
-In host mode the device stack asks for no power. The xHCI subclass keeps the controller on while its ports are idle, and the role thread keeps the ports, hubs, devices and class drivers below it on.
-
-SM8550 routes one interrupt line to interrupter 0. The subclass services interrupters 1 and 2 from a timer on the controller's work loop: every 100 us for 20 ms after a doorbell or an event, otherwise every 4 ms. This needs `isochronousInterrupt`, `ioInterrupt` and `ringDoorbell` in the board's `AppleUSBXHCI` class layout; without them the driver builds but transfers on those interrupters do not complete.
+In host mode the device stack asks for no power. The xHCI subclass keeps the controller on while its ports are idle.
 
 ## Interfaces
 
 - `qcom_dwc3_bring_up()`, `qcom_dwc3_publish()`: called by the board's USB probe.
 - `qcom_dwc3_vbus(int)`: the charger's online value.
-- `qcom_dwc3_usb_host_attached()`: true while an external USB host is actively enumerated on the DWC3 device controller; while true, `qcom_ucsi_request_data_host()` refuses `SET_UOR(DFP)` (`DR_Swap`) and `qcom_ucsi_data_host()` returns `-16` (`-EBUSY`).
-- `qcom_ucsi_start()`, `qcom_ucsi_receive()`, `qcom_ucsi_tick()`, `qcom_ucsi_polling()`, `qcom_ucsi_request_data_host()`, `qcom_ucsi_data_host()`, `qcom_ucsi_connection()`: UCSI over the charger's GLINK channel.
-- Boot argument `usb`: 1 runs the driver, 2 adds register sampling, 3 also takes the controller off the bus and back once.
-- Boot arguments `usb-host=<s>` and `usb-back=<s>`: force host mode after a delay, then return to the cable's role.
-- Boot argument `usb-ss=0`: USB 2 only on the same cable.
-- Boot argument `usb-host-only=1`: host role from boot without the device controller, for bring-up.
-- Boot argument `usb-host-quirks`: mask of host settings, default `0x0e`. `hostQuirksMask()` and `applyDwc3HostQuirks()` list the bits.
-- Boot argument `usb-max-intrs1=1`: report one interrupter to the family and skip the timer. Not tested.
-- `qcom_dwc3_format_diag()`: roles, controller registers, interrupter progress and the first failed transfers as text.
+- `qcom_ucsi_start()`, `qcom_ucsi_receive()`, `qcom_ucsi_tick()`, `qcom_ucsi_polling()`: UCSI over the charger's GLINK channel.
+- Boot argument `sheng-usb`: 1 runs the driver, 2 adds register sampling, 3 also takes the controller off the bus and back once.
+- Boot arguments `sheng-usb-host=<s>` and `sheng-usb-back=<s>`: force host mode after a delay, then return to the cable's role.
 - `native_usb_stats`: the `[usb]` rows of the boot log (`log-sys=1`).
 
 ## Coherence
@@ -42,11 +36,9 @@ SM8550 routes one interrupt line to interrupter 0. The subclass services interru
 | State | Features |
 | --- | --- |
 | Working | Enumeration as `05ac:12ab` at 10 Gbps on a USB 3 cable and 480 Mbps on a USB 2 cable, re-enumeration, Trust dialog, pairing with a Mac, lockdown sessions and service start |
-| Working | Host mode on macOS 27.3: a USB 3 SSD on the port enumerates at 5 Gbps, mounts, and enumerates again after a reconnect |
-| Partial | Hubs enumerate. Most devices behind a hub answer the device descriptor and then fail with transaction errors |
-| Partial | Sleep with an SSD attached: bulk transfers time out for up to 30 s after the wake |
-| Not tested | Sustained transfers, app installation, the reverse cable orientation on USB 3 in device mode, host mode on iPadOS |
+| Partial | Host mode: Apple's xHCI stack runs and completes commands; enumerating a peripheral is not verified |
+| Not tested | Sustained transfers, app installation, the reverse cable orientation on USB 3 |
 
-Host checks: `tests/ucsi_host.cpp` and `tests/usb_host_guard_host.cpp`.
+Host check: `tests/ucsi_host.cpp`.
 
 Build and interface details: [documentation](https://unixnu.com/reference/components). Component sources and dependencies: [catalog](https://unixnu.com/reference/components). Official source: [UniXNU/QcomDwc3](https://github.com/UniXNU/QcomDwc3).

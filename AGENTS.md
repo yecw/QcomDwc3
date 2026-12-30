@@ -32,8 +32,7 @@ USB behavior to Apple's stacks.
 ## Build and verification
 
 Run the build command of the consuming component in the resolved build tree.
-Build `tests/ucsi_host.cpp` and `tests/usb_host_guard_host.cpp` and run them after
-UCSI or host-attachment changes.
+Build `tests/ucsi_host.cpp` and run it after UCSI changes.
 
 Read [building](https://unixnu.com/building) and [bring-up](https://unixnu.com/porting/bring-up).
 Run applicable existing checks and report the commands, results, source
